@@ -1,0 +1,43 @@
+services:
+  - type: web
+    runtime: node
+    name: docpulse-ai-api
+    plan: free
+    buildCommand: npm ci && npm run build --workspace backend
+    startCommand: npm run start --workspace backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: HOST
+        value: 0.0.0.0
+      - key: CORS_ORIGIN
+        value: https://docpulse-ai.onrender.com
+      - key: AI_FREE_ONLY
+        value: "true"
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: DEMO_ACCESS_KEY
+        sync: false
+  - type: web
+    runtime: static
+    name: docpulse-ai
+    buildCommand: npm ci && npm run build --workspace frontend && node scripts/write-public-config.mjs
+    staticPublishPath: frontend/dist/docpulse/browser
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: PUBLIC_API_URL
+        value: https://docpulse-ai-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

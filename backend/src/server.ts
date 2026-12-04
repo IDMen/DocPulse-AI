@@ -1,0 +1,83 @@
+import { createServer } from "node:http";
+import { Server } from "socket.io";
+import { app } from "./app.js";
+import { env, origins } from "./config/env.js";
+import { connectDatabase, mongoose } from "./config/database.js";
+import { manager, research, ledger } from "./services/container.js";
+import { logger } from "./utils/logger.js";
+import { setEmitter } from "./services/realtime.js";
+import { documents } from "./services/documents/document-service.js";
+import { orchestrator } from "./orchestrator/orchestrator.js";
+import { twins } from "./twin/twin-service.js";
+import { hasDemoAccess } from "./middleware/demo-access.js";
+const server = createServer(app);
+const io = new Server(server, {
+  cors: { origin: origins, credentials: true },
+  maxHttpBufferSize: 8192,
+  allowRequest: (req, cb) =>
+    cb(null, (!req.headers.origin || origins.includes(req.headers.origin)) && hasDemoAccess(req as Parameters<typeof hasDemoAccess>[0])),
+});
+setEmitter((event, payload) => io.emit(event, payload));
+io.on("connection", (socket) =>
+  socket.emit("services:update", {
+    providers: manager.status(),
+    research: research.status(),
+  }),
+);
+const broadcast = setInterval(
+  () =>
+    io.emit("services:update", {
+      providers: manager.status(),
+      research: research.status(),
+    }),
+  15000,
+);
+broadcast.unref();
+await connectDatabase();
+if (mongoose.connection.readyState === 1) await ledger.loadPersistent();
+server.listen(env.PORT, env.HOST, () =>
+  logger.info({
+    event: "server_started",
+    url: `http://${env.HOST}:${env.PORT}`,
+  }),
+);
+server.on("error", (error) => {
+  logger.error({
+    event: "server_error",
+    category: (error as NodeJS.ErrnoException).code,
+  });
+  process.exitCode = 1;
+});
+mongoose.connection.on("connected", () => {
+  documents.recoverInterrupted().catch(() =>
+    logger.warn({ event: "document_recovery_failed" }),
+  );
+  orchestrator.recoverInterrupted().catch(() =>
+    logger.warn({ event: "analysis_recovery_failed" }),
+  );
+  twins.recoverInterrupted().catch(() => logger.warn({ event: "twin_recovery_failed" }));
+});
+const reconnect = setInterval(() => {
+  if (mongoose.connection.readyState === 0) void connectDatabase();
+}, 30000);
+reconnect.unref();
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(broadcast);
+  clearInterval(reconnect);
+  const force = setTimeout(() => process.exit(1), 10000);
+  force.unref();
+  orchestrator.shutdown();
+  await documents.shutdown();
+  await ledger.flush();
+  await new Promise<void>((resolve) => io.close(() => resolve()));
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  server.closeIdleConnections();
+  await mongoose.disconnect();
+  logger.info({ event: "shutdown_complete" });
+  clearTimeout(force);
+}
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
