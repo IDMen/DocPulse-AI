@@ -54,7 +54,10 @@ const broadcast = setInterval(
 );
 broadcast.unref();
 await connectDatabase();
-if (mongoose.connection.readyState === 1) await ledger.loadPersistent();
+if (mongoose.connection.readyState === 1)
+  await ledger.loadPersistent().catch((error: Error) =>
+    logger.warn({ event: "usage_ledger_initialization_failed", category: error.name }),
+  );
 server.listen(env.PORT, env.HOST, () =>
   logger.info({
     event: "server_started",
@@ -69,6 +72,9 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 mongoose.connection.on("connected", () => {
+  void ledger.loadPersistent().catch((error: Error) =>
+    logger.warn({ event: "usage_ledger_initialization_failed", category: error.name }),
+  );
   documents.recoverInterrupted().catch(() =>
     logger.warn({ event: "document_recovery_failed" }),
   );

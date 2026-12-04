@@ -1,9 +1,6 @@
 import mongoose from "mongoose";
 import { env } from "./env.js";
 import { logger } from "../utils/logger.js";
-import { config } from "dotenv";
-import { join } from "node:path";
-import { backendRoot } from "./env.js";
 mongoose.set("bufferCommands", false);
 let lastError: string | undefined;
 let lastFailureState = "service_unavailable";
@@ -64,7 +61,11 @@ export async function connectDatabase() {
           : dns
             ? "Atlas host could not be resolved. Check the cluster hostname and DNS."
             : "MongoDB connection failed. Check Atlas network access, TLS and DNS.";
-    logger.warn({ event: "database_connection_failed", category: name });
+    logger.warn({
+      event: "database_connection_failed",
+      category: name,
+      cause: authentication ? "authentication" : tls ? "tls" : /IP.{0,80}(?:allow|white|access)/i.test(detail) ? "atlas_network_access_hint" : dns ? "dns_or_timeout" : "network_or_server",
+    });
   }
 }
 export async function databaseStatus() {

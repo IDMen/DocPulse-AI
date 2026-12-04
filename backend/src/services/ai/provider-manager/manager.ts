@@ -174,15 +174,15 @@ export class AIProviderManager {
         "Provider temporarily paused after repeated failures. Retry in one minute.",
         503,
       );
-    if (test) this.ledger.cooldown(id);
+    if (test) await this.ledger.cooldown(id);
     this.busy.add(id);
     const start = Date.now();
     try {
       for (let attempt = 0; attempt <= env.AI_MAX_RETRIES; attempt++) {
-        this.ledger.reserve(id, (request.maxTokens ?? 256) + Math.ceil(request.messages.reduce((n, m) => n + m.content.length, 0) / 4));
+        await this.ledger.reserve(id, (request.maxTokens ?? 256) + Math.ceil(request.messages.reduce((n, m) => n + m.content.length, 0) / 4));
         try {
           const result = await provider.generate({ ...request, model });
-          this.ledger.finish(id, true, result.usage?.totalTokens);
+          await this.ledger.finish(id, true, result.usage?.totalTokens);
           this.recordUsage(id, model, "online", result.usage);
           this.recordHealth(id, {
             state: "online",
@@ -195,10 +195,10 @@ export class AIProviderManager {
           return { ...result, cached: false };
         } catch (error) {
           const e = normalizeError(error);
-          this.ledger.finish(id, false);
+          await this.ledger.finish(id, false);
           this.recordUsage(id, model, e.code);
           if (["RATE_LIMITED", "QUOTA_EXCEEDED"].includes(e.code))
-            this.ledger.pauseProvider(id, Date.now() + (e.retryAfterMs ?? (e.code === "QUOTA_EXCEEDED" ? 3600000 : 60000)));
+            await this.ledger.pauseProvider(id, Date.now() + (e.retryAfterMs ?? (e.code === "QUOTA_EXCEEDED" ? 3600000 : 60000)));
           if (
             e.retryable &&
             attempt < env.AI_MAX_RETRIES &&

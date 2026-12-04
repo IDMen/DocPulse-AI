@@ -50,8 +50,8 @@ export class TavilySearchService {
         "rate_limited",
       );
     // The cooldown protects manual connection tests; orchestrated analyses use their own query limit.
-    if (options.cooldown !== false) this.manager.ledger.cooldown("tavily");
-    this.manager.ledger.reserve("tavily");
+    if (options.cooldown !== false) await this.manager.ledger.cooldown("tavily");
+    await this.manager.ledger.reserve("tavily");
     this.busy = true;
     const start = Date.now();
     try {
@@ -94,7 +94,7 @@ export class TavilySearchService {
           "Search returned no valid HTTP sources.",
           502,
         );
-      this.manager.ledger.finish("tavily", true);
+      await this.manager.ledger.finish("tavily", true);
       this.manager.recordHealth("tavily", {
         state: "online",
         lastTestAt: new Date().toISOString(),
@@ -106,7 +106,7 @@ export class TavilySearchService {
       return result;
     } catch (error) {
       const e = normalizeError(error);
-      this.manager.ledger.finish("tavily", false);
+      await this.manager.ledger.finish("tavily", false);
       this.manager.recordUsage("tavily", "basic", e.code);
       this.manager.recordHealth("tavily", {
         state: e.state,
