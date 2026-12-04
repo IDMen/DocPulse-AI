@@ -9,13 +9,17 @@ import { setEmitter } from "./services/realtime.js";
 import { documents } from "./services/documents/document-service.js";
 import { orchestrator } from "./orchestrator/orchestrator.js";
 import { twins } from "./twin/twin-service.js";
-import { hasDemoAccess } from "./middleware/demo-access.js";
+import { hasDemoAccess, validSession } from "./middleware/demo-access.js";
 const server = createServer(app);
 const io = new Server(server, {
   cors: { origin: origins, credentials: true },
   maxHttpBufferSize: 8192,
   allowRequest: (req, cb) =>
-    cb(null, (!req.headers.origin || origins.includes(req.headers.origin)) && hasDemoAccess(req as Parameters<typeof hasDemoAccess>[0])),
+    cb(null, !req.headers.origin || origins.includes(req.headers.origin)),
+});
+io.use((socket, next) => {
+  if (hasDemoAccess(socket.request as Parameters<typeof hasDemoAccess>[0]) || validSession(socket.handshake.auth?.token)) next();
+  else next(new Error("ACCESS_REQUIRED"));
 });
 setEmitter((event, payload) => io.emit(event, payload));
 io.on("connection", (socket) =>

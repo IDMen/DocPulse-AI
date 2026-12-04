@@ -1,6 +1,6 @@
 import { bootstrapApplication } from "@angular/platform-browser";
 import { provideHttpClient, withInterceptors } from "@angular/common/http";
-import { apiOrigin, apiUrl } from "./app/api-origin";
+import { apiUrl, demoEnabled } from "./app/api-origin";
 import { provideRouter, withComponentInputBinding, type CanDeactivateFn } from "@angular/router";
 import { AppComponent } from "./app/app.component";
 import { DashboardComponent } from "./app/dashboard.component";
@@ -15,10 +15,12 @@ import { GraphComponent } from "./app/twin/graph.component";
 
 const leaveStudio: CanDeactivateFn<StudioComponent> = (studio) => studio.canLeave();
 async function start() {
-  if (apiOrigin()) {
+  if (demoEnabled()) {
     try {
       const status = await fetch(apiUrl("/api/access"), { credentials: "include" });
-      if (!(await status.json()).authorized) await requestAccess();
+      const data = await status.json();
+      if (!data.authorized) await requestAccess();
+      else if (data.token) sessionStorage.setItem("docpulse_session", data.token);
     } catch { await requestAccess(); }
   }
   await bootstrapApplication(AppComponent, {
@@ -54,6 +56,8 @@ function requestAccess(): Promise<void> {
       try {
         const response = await fetch(apiUrl("/api/access"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
         if (!response.ok) throw new Error("Access key rejected.");
+        const data = await response.json();
+        sessionStorage.setItem("docpulse_session", data.token);
         document.body.innerHTML = "<app-root></app-root>";
         resolve();
       } catch { form.querySelector("p")!.textContent = "Access failed. Check the key and try again."; }
