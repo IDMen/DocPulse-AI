@@ -12,7 +12,7 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: CORS_ORIGIN
-        value: https://docpulse-ai.onrender.com
+        value: https://docpulse-ai-yobc.onrender.com
       - key: AI_FREE_ONLY
         value: "true"
       - key: MONGODB_URI
