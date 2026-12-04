@@ -17,6 +17,7 @@ import { compareGraphs, statistics, validateGraph } from "./integrity.js";
 import { textKey } from "./normalize.js";
 import { simulate } from "./simulate.js";
 import type { TwinEdge, TwinNode } from "./types.js";
+import { workspaceId } from "../middleware/anonymous-session.js";
 
 /** Bump when graph construction rules change, so identical inputs are rebuilt once. */
 export const TWIN_VERSION = "t4.4";
@@ -53,14 +54,14 @@ export class DigitalTwinService {
   private async loadDocument(documentId: string) {
     requireDatabase();
     if (!isId(documentId)) throw new AppError("NOT_FOUND", "Document not found.", 404);
-    const [doc, content] = await Promise.all([DocumentModel.findById(documentId).lean(), DocumentContentModel.findOne({ documentId }).lean()]);
+    const [doc, content] = await Promise.all([DocumentModel.findOne({ _id: documentId, workspaceId: workspaceId() }).lean(), DocumentContentModel.findOne({ documentId }).lean()]);
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     return { doc: doc as Lean, content: content as Lean | null };
   }
   private async loadTwin(twinId: string) {
     requireDatabase();
     if (!isId(twinId)) throw new AppError("NOT_FOUND", "Digital Twin not found.", 404);
-    const twin = (await DigitalTwinModel.findById(twinId).lean()) as Lean | null;
+    const twin = (await DigitalTwinModel.findOne({ _id: twinId, workspaceId: workspaceId() }).lean()) as Lean | null;
     if (!twin) throw new AppError("NOT_FOUND", "Digital Twin not found.", 404);
     return twin;
   }
@@ -134,6 +135,7 @@ export class DigitalTwinService {
     const documentId = String(doc._id);
     const last = (await DigitalTwinModel.findOne({ documentId }, { version: 1 }).sort({ version: -1 }).lean()) as Lean | null;
     const twin = await DigitalTwinModel.create({
+      workspaceId: doc.workspaceId,
       documentId,
       documentTitle: doc.title,
       documentVersion: doc.version,
@@ -167,7 +169,7 @@ export class DigitalTwinService {
         if (payload.refs.size < 2) enrichment.note = "Nothing ambiguous to enrich; no AI request was made.";
         else {
           progress("enrichment", "Optional AI enrichment (one batched request)");
-          const previous = (await DigitalTwinModel.findOne({ "enrichment.inputHash": payload.inputHash, "enrichment.raw": { $exists: true } }, { enrichment: 1 }).lean()) as Lean | null;
+          const previous = (await DigitalTwinModel.findOne({ workspaceId: doc.workspaceId, "enrichment.inputHash": payload.inputHash, "enrichment.raw": { $exists: true } }, { enrichment: 1 }).lean()) as Lean | null;
           const response = previous ? { data: previous.enrichment.raw, provider: previous.enrichment.provider, model: previous.enrichment.model, cached: true } : await requestEnrichment(this.manager, payload.text);
           if ("error" in response && response.error) {
             enrichment.status = "failed";
@@ -248,7 +250,7 @@ export class DigitalTwinService {
   async latest(limit = 50) {
     requireDatabase();
     const rows = (await DigitalTwinModel.aggregate([
-      { $match: { status: "completed" } },
+      { $match: { workspaceId: workspaceId(), status: "completed" } },
       { $sort: { version: -1 } },
       { $group: { _id: "$documentId", twin: { $first: "$$ROOT" } } },
       { $replaceRoot: { newRoot: "$twin" } },

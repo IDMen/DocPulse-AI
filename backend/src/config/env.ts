@@ -16,7 +16,7 @@ const integer = (value: number, min: number, max: number) =>
 const schema = z.object({
   PORT: integer(3000, 1, 65535),
   HOST: z.string().default("0.0.0.0"),
-  DEMO_ACCESS_KEY: z.string().default(""),
+  SESSION_SECRET: z.string().default(""),
   CORS_ORIGIN: z
     .string()
     .default("http://localhost:4200,http://127.0.0.1:4200"),

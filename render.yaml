@@ -41,7 +41,7 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
-      - key: DEMO_ACCESS_KEY
+      - key: SESSION_SECRET
         sync: false
   - type: web
     runtime: static

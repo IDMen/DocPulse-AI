@@ -12,7 +12,8 @@ import { documentTwinRouter, twinRouter } from "./routes/twins.js";
 import { workflowRouter, xrayRouter } from "./routes/workflow.js";
 import { errorHandler } from "./middleware/errors.js";
 import { logger, redact } from "./utils/logger.js";
-import { accessStatus, login, requireDemoAccess } from "./middleware/demo-access.js";
+import { anonymousSession, sessionStatus } from "./middleware/anonymous-session.js";
+import { workspaceGuard } from "./middleware/workspace-guard.js";
 export const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
@@ -67,9 +68,9 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.get("/api/access", accessStatus);
-app.post("/api/access", rateLimit({ windowMs: 60000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false }), login);
-app.use("/api", (req, res, next) => req.path === "/health" ? next() : requireDemoAccess(req, res, next));
+app.use("/api", anonymousSession);
+app.get("/api/session", sessionStatus);
+app.use("/api", workspaceGuard);
 // Final redaction also covers a model unexpectedly echoing a secret.
 app.use((_req, res, next) => {
   const json = res.json.bind(res);

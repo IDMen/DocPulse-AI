@@ -8,6 +8,7 @@ import { DigitalTwinModel } from "../models/twin/twin.js";
 import { review } from "../review/review-service.js";
 import type { DocumentBlock } from "../types/documents.js";
 import { AppError } from "../utils/errors.js";
+import { workspaceId } from "../middleware/anonymous-session.js";
 
 type Lean = Record<string, any>;
 const isId = (id: string) => mongoose.isValidObjectId(id) && /^[a-f\d]{24}$/i.test(id);
@@ -18,7 +19,7 @@ export const PASSPORT_DISCLAIMER =
 export class ExportService {
   private async load(documentId: string) {
     if (!isId(documentId)) throw new AppError("NOT_FOUND", "Document not found.", 404);
-    const [doc, content] = await Promise.all([DocumentModel.findById(documentId).lean() as Promise<Lean | null>, DocumentContentModel.findOne({ documentId }).select("currentText currentBlocks").lean() as Promise<Lean | null>]);
+    const [doc, content] = await Promise.all([DocumentModel.findOne({ _id: documentId, workspaceId: workspaceId() }).lean() as Promise<Lean | null>, DocumentContentModel.findOne({ documentId }).select("currentText currentBlocks").lean() as Promise<Lean | null>]);
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     if (!content || doc.status !== "completed") throw new AppError("NOT_READY", "The document has not been extracted yet.", 409);
     return { doc, blocks: content.currentBlocks as DocumentBlock[], text: content.currentText as string };

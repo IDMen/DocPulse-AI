@@ -9,7 +9,10 @@ import { setEmitter } from "./services/realtime.js";
 import { documents } from "./services/documents/document-service.js";
 import { orchestrator } from "./orchestrator/orchestrator.js";
 import { twins } from "./twin/twin-service.js";
-import { hasDemoAccess, validSession } from "./middleware/demo-access.js";
+import { sessionWorkspace, workspaceId } from "./middleware/anonymous-session.js";
+import { DocumentModel } from "./models/documents/document.js";
+import { AnalysisRunModel } from "./models/analysis/analysis.js";
+import { DigitalTwinModel } from "./models/twin/twin.js";
 const server = createServer(app);
 const io = new Server(server, {
   cors: { origin: origins, credentials: true },
@@ -18,10 +21,23 @@ const io = new Server(server, {
     cb(null, !req.headers.origin || origins.includes(req.headers.origin)),
 });
 io.use((socket, next) => {
-  if (hasDemoAccess(socket.request as Parameters<typeof hasDemoAccess>[0]) || validSession(socket.handshake.auth?.token)) next();
-  else next(new Error("ACCESS_REQUIRED"));
+  const workspace = sessionWorkspace(socket.handshake.auth?.token);
+  if (!workspace && env.SESSION_SECRET) return next(new Error("SESSION_REQUIRED"));
+  socket.join(workspace ?? "local");
+  next();
 });
-setEmitter((event, payload) => io.emit(event, payload));
+setEmitter((event, payload) => {
+  const data = payload as { id?: string; documentId?: string; runId?: string; twinId?: string };
+  void (async () => {
+    let documentId = data.documentId ?? data.id;
+    if (!documentId && data.runId) documentId = String((await AnalysisRunModel.findById(data.runId).select("documentId").lean())?.documentId ?? "");
+    if (!documentId && data.twinId) documentId = String((await DigitalTwinModel.findById(data.twinId).select("documentId").lean())?.documentId ?? "");
+    if (!documentId || !mongoose.isValidObjectId(documentId)) return;
+    const doc = await DocumentModel.findById(documentId).select("workspaceId").lean();
+    if (doc) io.to(doc.workspaceId).emit(event, payload);
+    else if (event === "document:deleted") io.to(workspaceId()).emit(event, payload);
+  })().catch(() => logger.warn({ event: "realtime_delivery_failed" }));
+});
 io.on("connection", (socket) =>
   socket.emit("services:update", {
     providers: manager.status(),

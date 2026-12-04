@@ -1,5 +1,6 @@
 // Human validation workflow: reviewable proposals, explicit approval, safe application, history.
 import { mongoose } from "../config/database.js";
+import { workspaceId } from "../middleware/anonymous-session.js";
 import { AnalysisRunModel, DocumentFindingModel } from "../models/analysis/analysis.js";
 import { DocumentContentModel, DocumentModel } from "../models/documents/document.js";
 import { ProposalModel, RevisionModel } from "../models/review/review.js";
@@ -67,7 +68,7 @@ export function applyToBlocks(blocks: DocumentBlock[], proposals: Pick<ProposalI
 export class ReviewService {
   private async doc(id: string) {
     if (!isId(id)) throw new AppError("NOT_FOUND", "Document not found.", 404);
-    const doc = (await DocumentModel.findById(id).lean()) as Lean | null;
+    const doc = (await DocumentModel.findOne({ _id: id, workspaceId: workspaceId() }).lean()) as Lean | null;
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     return doc;
   }
@@ -100,7 +101,7 @@ export class ReviewService {
     const { problems } = applyToBlocks(blocks, [input]);
     if (problems.length) throw new AppError("INVALID_PROPOSAL", problems[0].message, 422);
     if (input.kind === "replace" && input.original === input.proposed) throw new AppError("INVALID_PROPOSAL", "The proposal does not change anything.", 422);
-    const p = await ProposalModel.create({ ...input, documentId, baseVersion: doc.version, status: "pending" });
+    const p = await ProposalModel.create({ ...input, workspaceId: doc.workspaceId, documentId, baseVersion: doc.version, status: "pending" });
     emit("review:changed", { documentId });
     return publicProposal(p.toObject());
   }

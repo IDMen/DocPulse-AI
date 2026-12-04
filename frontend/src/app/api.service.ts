@@ -2,7 +2,7 @@ import { inject, Injectable, signal, OnDestroy } from "@angular/core";
 import { HttpClient, HttpErrorResponse } from "@angular/common/http";
 import { firstValueFrom } from "rxjs";
 import { io } from "socket.io-client";
-import { socketOrigin } from "./api-origin";
+import { apiUrl, socketOrigin } from "./api-origin";
 export interface Service {
   id: string;
   model?: string;
@@ -39,7 +39,20 @@ export class ApiService implements OnDestroy {
   error = signal("");
   updatedAt = signal<Date | null>(null);
   /** Shared Socket.IO connection (also used by the documents module). */
-  readonly socket = io(socketOrigin() || undefined, { autoConnect: true, auth: { token: sessionStorage.getItem("docpulse_session") } });
+  readonly socket = io(socketOrigin() || undefined, {
+    autoConnect: true,
+    auth: async (done) => {
+      let token = sessionStorage.getItem("docpulse_session");
+      if (!token) {
+        try {
+          const response = await fetch(apiUrl("/api/session"), { credentials: "include" });
+          token = (await response.json()).token;
+          if (token) sessionStorage.setItem("docpulse_session", token);
+        } catch { /* Socket.IO retries when the backend becomes available. */ }
+      }
+      done({ token });
+    },
+  });
   private timer = setInterval(() => void this.refresh(), 30000);
   constructor() {
     this.socket.on(

@@ -20,10 +20,10 @@ import { RunBudget, type CallResult } from "../agents/base-agent.js";
 import { buildContext, hash, looksLikeInjection, stableId, type AgentContext } from "../agents/context.js";
 import { validate } from "../agents/deterministic.js";
 import { AGENTS, type AgentId, type AnalysisMode, type AnalysisTask, type Fact, type Finding } from "../agents/types.js";
+import { workspaceId } from "../middleware/anonymous-session.js";
 
 /** Bump when prompts or schemas change so cached analyses are not reused. */
 export const PROMPT_VERSION = "p3.4";
-const WORKSPACE = "local";
 const QUEUE_LIMIT = 10;
 
 export interface StartInput {
@@ -92,7 +92,7 @@ export class AgentOrchestrator {
   async start(input: StartInput) {
     requireDatabase();
     assertId(input.documentId);
-    const doc = await DocumentModel.findOne({ _id: input.documentId, workspaceId: WORKSPACE }).lean();
+    const doc = await DocumentModel.findOne({ _id: input.documentId, workspaceId: workspaceId() }).lean();
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     if (doc.status !== "completed") throw new AppError("NOT_READY", "Only documents whose extraction completed can be analyzed.", 409);
     const content = await DocumentContentModel.findOne({ documentId: doc._id }).select("currentText").lean();
@@ -117,6 +117,7 @@ export class AgentOrchestrator {
     if (this.queue.length >= QUEUE_LIMIT) throw new AppError("QUEUE_FULL", "Too many analyses are waiting. Try again shortly.", 429, "rate_limited");
 
     const run = await AnalysisRunModel.create({
+      workspaceId: doc.workspaceId,
       documentId: doc._id,
       documentTitle: doc.title,
       documentVersion: doc.version,
@@ -136,7 +137,7 @@ export class AgentOrchestrator {
 
   async list(query: { documentId?: string; limit?: number }) {
     requireDatabase();
-    const filter: Record<string, unknown> = { workspaceId: WORKSPACE };
+    const filter: Record<string, unknown> = { workspaceId: workspaceId() };
     if (query.documentId) {
       assertId(query.documentId);
       filter.documentId = query.documentId;
@@ -179,8 +180,9 @@ export class AgentOrchestrator {
 
   async agents() {
     requireDatabase();
+    const ownRuns = await AnalysisRunModel.find({ workspaceId: workspaceId() }).select("_id").lean();
     const stats = await AgentExecutionModel.aggregate<{ _id: string; runs: number; completed: number; failed: number; findings: number; last: Record<string, unknown> }>([
-      { $match: { status: { $in: ["completed", "failed", "cancelled"] } } },
+      { $match: { runId: { $in: ownRuns.map((run) => run._id) }, status: { $in: ["completed", "failed", "cancelled"] } } },
       { $sort: { createdAt: -1 } },
       {
         $group: {
@@ -271,7 +273,7 @@ export class AgentOrchestrator {
   private async find(runId: string) {
     requireDatabase();
     assertId(runId);
-    const run = await AnalysisRunModel.findOne({ _id: runId, workspaceId: WORKSPACE }).lean();
+    const run = await AnalysisRunModel.findOne({ _id: runId, workspaceId: workspaceId() }).lean();
     if (!run) throw new AppError("NOT_FOUND", "Analysis not found.", 404);
     return run;
   }

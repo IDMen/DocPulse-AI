@@ -14,6 +14,7 @@ import { manager as defaultManager } from "../services/container.js";
 import type { DocumentBlock } from "../types/documents.js";
 import { AppError, normalizeError } from "../utils/errors.js";
 import { logger } from "../utils/logger.js";
+import { workspaceId } from "../middleware/anonymous-session.js";
 
 export const ASSISTANT_MODES = ["ask", "grammar", "rephrase", "simplify", "contradictions", "missing", "summary", "improve"] as const;
 export type AssistantMode = (typeof ASSISTANT_MODES)[number];
@@ -85,7 +86,7 @@ export class AssistantService {
 
   async chat(documentId: string, input: AssistantInput) {
     if (!isId(documentId)) throw new AppError("NOT_FOUND", "Document not found.", 404);
-    const [doc, content] = await Promise.all([DocumentModel.findById(documentId).lean(), DocumentContentModel.findOne({ documentId }).select("currentBlocks").lean()]);
+    const [doc, content] = await Promise.all([DocumentModel.findOne({ _id: documentId, workspaceId: workspaceId() }).lean(), DocumentContentModel.findOne({ documentId }).select("currentBlocks").lean()]);
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     if (!content || (doc as { status: string }).status !== "completed") throw new AppError("NOT_READY", "The document has not been extracted yet.", 409);
     const blocks = (content as { currentBlocks: DocumentBlock[] }).currentBlocks;
@@ -189,6 +190,7 @@ export class AssistantService {
 
   async summaries(documentId: string) {
     if (!isId(documentId)) throw new AppError("NOT_FOUND", "Document not found.", 404);
+    if (!await DocumentModel.exists({ _id: documentId, workspaceId: workspaceId() })) throw new AppError("NOT_FOUND", "Document not found.", 404);
     const items = await SummaryNoteModel.find({ documentId }).sort({ createdAt: -1 }).limit(5).lean();
     return { items: items.map(({ _id, __v, documentId: _d, ...r }) => ({ id: String(_id), ...r })) };
   }

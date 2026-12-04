@@ -28,6 +28,7 @@ import { ocrEngine } from "./ocr/ocr-engine.js";
 import { orchestrator } from "../../orchestrator/orchestrator.js";
 import { twins } from "../../twin/twin-service.js";
 import { openPdf, renderPage } from "./extractors/pdf-common.js";
+import { workspaceId } from "../../middleware/anonymous-session.js";
 
 const PAGE_CACHE_ENTRIES = 24;
 const MAX_RENDERS = 2;
@@ -44,7 +45,6 @@ export interface ListQuery {
   limit: number;
 }
 
-const WORKSPACE = "local";
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -91,7 +91,7 @@ export class DocumentService {
       throw new AppError("QUEUE_FULL", "Too many documents are waiting to be processed. Try again shortly.", 429, "rate_limited");
   }
   private async assertNotDuplicate(checksum: string, allowDuplicate: boolean) {
-    const existing = await DocumentModel.findOne({ workspaceId: WORKSPACE, checksum }).sort({ createdAt: 1 }).lean();
+    const existing = await DocumentModel.findOne({ workspaceId: workspaceId(), checksum }).sort({ createdAt: 1 }).lean();
     if (existing && !allowDuplicate)
       throw Object.assign(
         new AppError("DUPLICATE_DOCUMENT", "An identical document already exists in this workspace.", 409),
@@ -107,7 +107,7 @@ export class DocumentService {
     const storageKey = await this.storage.put(data.buffer, data.extension);
     try {
       const doc = await DocumentModel.create({
-        workspaceId: WORKSPACE,
+        workspaceId: workspaceId(),
         title: data.title,
         originalName: data.originalName,
         kind: data.kind,
@@ -288,7 +288,7 @@ export class DocumentService {
   // ---------- queries ----------
   async list(query: ListQuery) {
     requireDatabase();
-    const filter: Record<string, unknown> = { workspaceId: WORKSPACE };
+    const filter: Record<string, unknown> = { workspaceId: workspaceId() };
     if (query.q) {
       const re = new RegExp(escapeRegex(query.q), "i");
       filter.$or = [{ title: re }, { originalName: re }];
@@ -304,7 +304,7 @@ export class DocumentService {
         .lean(),
       DocumentModel.countDocuments(filter),
       // Library-wide status counts in one aggregation (not affected by filters).
-      DocumentModel.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId: WORKSPACE } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
+      DocumentModel.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId: workspaceId() } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     ]);
     const counts = { all: 0, completed: 0, processing: 0, failed: 0, cancelled: 0 };
     for (const { _id, n } of grouped) {
@@ -321,7 +321,7 @@ export class DocumentService {
   private async find(id: string) {
     requireDatabase();
     assertId(id);
-    const doc = await DocumentModel.findOne({ _id: id, workspaceId: WORKSPACE }).lean();
+    const doc = await DocumentModel.findOne({ _id: id, workspaceId: workspaceId() }).lean();
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     return doc;
   }
@@ -356,7 +356,7 @@ export class DocumentService {
   async original(id: string) {
     requireDatabase();
     assertId(id);
-    const doc = await DocumentModel.findOne({ _id: id, workspaceId: WORKSPACE }).select("+storageKey").lean();
+    const doc = await DocumentModel.findOne({ _id: id, workspaceId: workspaceId() }).select("+storageKey").lean();
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     return { data: await this.storage.get(doc.storageKey), kind: doc.kind as DocumentKind, mimeType: doc.mimeType, originalName: doc.originalName };
   }
@@ -467,7 +467,7 @@ export class DocumentService {
   async pageImage(id: string, pageNumber: number) {
     requireDatabase();
     assertId(id);
-    const doc = await DocumentModel.findOne({ _id: id, workspaceId: WORKSPACE }).select("+storageKey kind pageCount").lean();
+    const doc = await DocumentModel.findOne({ _id: id, workspaceId: workspaceId() }).select("+storageKey kind pageCount").lean();
     if (!doc) throw new AppError("NOT_FOUND", "Document not found.", 404);
     if (doc.kind !== "pdf") throw new AppError("NOT_PDF", "Page previews are only available for PDF documents.", 400);
     if (!doc.pageCount || pageNumber > doc.pageCount) throw new AppError("NOT_FOUND", "Page not found.", 404);
