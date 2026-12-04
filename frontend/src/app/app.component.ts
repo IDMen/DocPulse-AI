@@ -1,5 +1,6 @@
 import { Component, signal } from "@angular/core";
 import { RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
+import { apiUrl } from "./api-origin";
 import {
   LucideDynamicIcon as LucideAngularModule,
   LucideLayoutDashboard as LayoutDashboard,
@@ -83,7 +84,7 @@ import {
           </div>
           <div class="topbar-right">
             <span class="edition"><span></span> MVP preview</span
-            ><a href="/api/docs" target="_blank" rel="noopener"
+            ><a [href]="apiUrl('/api/docs')" target="_blank" rel="noopener"
               >API docs <span>↗</span></a
             >
             <div class="avatar small">DP</div>
@@ -100,6 +101,7 @@ import {
     </div>`,
 })
 export class AppComponent {
+  apiUrl = apiUrl;
   collapsed = signal(window.innerWidth < 760);
   icons = { Menu, ChevronRight, Command, FlaskConical, PanelLeftClose };
   navigation = [

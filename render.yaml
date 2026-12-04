@@ -15,6 +15,22 @@ services:
         value: https://docpulse-ai-yobc.onrender.com
       - key: AI_FREE_ONLY
         value: "true"
+      - key: GEMINI_FREE_ACCOUNT_CONFIRMED
+        value: "true"
+      - key: GROQ_FREE_ACCOUNT_CONFIRMED
+        value: "true"
+      - key: TAVILY_FREE_ACCOUNT_CONFIRMED
+        value: "true"
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: OPENROUTER_MODEL
+        value: openrouter/free
+      - key: AI_DAILY_REQUEST_LIMIT
+        value: "20"
+      - key: TAVILY_MONTHLY_CREDIT_LIMIT
+        value: "1000"
       - key: MONGODB_URI
         sync: false
       - key: GEMINI_API_KEY

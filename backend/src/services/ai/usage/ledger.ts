@@ -66,7 +66,8 @@ export class UsageLedger {
   }
   async flush() { await this.pending; }
   private requirePersistent() {
-    if (!this.persistentReady) throw new AppError("USAGE_LEDGER_UNAVAILABLE", "AI usage protection is unavailable.", 503);
+    if (!this.persistentReady || (process.env.RENDER && mongoose.connection.readyState !== 1))
+      throw new AppError("USAGE_LEDGER_UNAVAILABLE", "AI usage protection is unavailable.", 503);
   }
   private day() {
     return new Date().toISOString().slice(0, 10);
