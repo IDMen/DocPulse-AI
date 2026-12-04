@@ -395,7 +395,7 @@ export class DigitalTwinService {
     const a = await this.loadTwin(twinId);
     let b: Lean | null;
     if (/^\d{1,6}$/.test(other)) b = (await DigitalTwinModel.findOne({ documentId: a.documentId, version: Number(other) }).lean()) as Lean | null;
-    else b = isId(other) ? ((await DigitalTwinModel.findById(other).lean()) as Lean | null) : null;
+    else b = isId(other) ? ((await DigitalTwinModel.findOne({ _id: other, workspaceId: workspaceId() }).lean()) as Lean | null) : null;
     if (!b) throw new AppError("NOT_FOUND", "Twin version to compare not found.", 404);
     if (String(b.documentId) !== String(a.documentId)) throw new AppError("INVALID_COMPARISON", "Only versions of the same document can be compared.", 400);
     if (a.status !== "completed" || b.status !== "completed") throw new AppError("TWIN_NOT_READY", "Both versions must be completed.", 409);
